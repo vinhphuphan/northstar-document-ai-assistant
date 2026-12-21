@@ -1,61 +1,116 @@
-# TODOs
+# MVP checklist
 
-## 1. Align the project contract
-- [ ] Keep the MVP scope fixed to FPT, VCB, MWG, and VIC for 2021–2025, using the available BCTN and consolidated annual BCTC reports.
-- [ ] Finalize Gemini generation and embedding model choices; verify embedding output dimensions against the planned pgvector column.
-- [ ] Define supported financial metrics, units, fiscal-year rules, missing-data behavior, and how every calculated result cites its source inputs.
-- [ ] Define PDF page-number semantics, extraction acceptance criteria, and when OCR is required.
-- [ ] Keep README, brief, architecture, setup guides, env examples, and agent instructions consistent with the locked stack and MVP scope.
+This project is also a learning project. Build one small, working piece at a time. First make the simplest version work locally, then connect it to the next piece. Do not start optional improvements until the MVP works end-to-end.
 
-## 2. Build the service foundations
-- [ ] Initialize the FastAPI app and backend package configuration so `uv sync` and documented `uv run` commands work from `backend/`.
-- [ ] Add `app/config.py` as the single backend environment source; validate required settings at startup without `os.getenv` or `load_dotenv` in app modules.
-- [ ] Add a health endpoint, CORS, structured logging, and a small baseline of backend unit tests.
-- [ ] Scaffold the Vite + React + TypeScript SPA with pnpm, Tailwind, shadcn/ui, React Router, and the `@/*` alias.
-- [ ] Add `src/lib/env.ts` and verify frontend environment values at startup; do not read `import.meta.env` elsewhere.
-- [ ] Confirm secret, local corpus, and generated-file ignore rules; keep service-role credentials and database URLs out of frontend config.
+## What counts as the MVP
 
-## 3. Set up Supabase and schema
-- [ ] Create a development Supabase project and configure email authentication.
-- [ ] Add SQLAlchemy models and Alembic configuration for source documents, chunks, financial data, chats, messages, and citations.
-- [ ] Create reviewed migrations for pgvector, full-text search, indexes, and RLS policies; use the direct/session database connection.
-- [ ] Verify ownership checks for chat threads and messages and access rules for stored documents.
+- [ ] A user can sign in, ask a question in Vietnamese about the report collection, and see an answer with the source report, page, and supporting passage.
+- [ ] The assistant says when the reports do not contain enough evidence instead of guessing.
+- [ ] The user can see their previous conversations.
+- [ ] The initial collection stays limited to FPT, VCB, MWG, and VIC, years 2021–2025, using the available BCTN and consolidated BCTC reports.
+- [ ] The app does not show real-time prices or give personalized investment advice.
+- [ ] Keep the existing stack: FastAPI, React/Vite, Supabase, Gemini, and Railway.
 
-## 4. Ingest and verify the demo corpus
-- [ ] Validate `data/manifest.json` against local PDFs and report missing, unreadable, or incorrectly classified files.
-- [ ] Evaluate PDF extraction on representative Vietnamese annual reports and financial statements, including tables and page boundaries.
-- [ ] Implement repeatable ingestion that preserves ticker, company, report type, reporting year, page, section, source URL, and extraction metadata.
-- [ ] Implement page-aware chunking and Gemini embeddings; ensure the embedding model, output dimensions, and schema agree.
-- [ ] Make ingestion safe to rerun and report counts/errors per document.
-- [ ] Add backend unit tests for manifest validation, extraction, page mapping, chunking, and ingestion failures.
-- [ ] Define a validation workflow for structured financial figures before persisting them as trusted `financial_data`.
+**Build rule:** finish and check the current step before moving on. If a step feels too large, split it into smaller tasks; do not add another library or service just to avoid learning a small piece.
 
-## 5. Implement retrieval and analysis
-- [ ] Add bounded semantic and PostgreSQL full-text queries with ticker, report type, and year filters.
-- [ ] Fuse ranked results with Reciprocal Rank Fusion and retrieve passages with citation metadata and useful surrounding context.
-- [ ] Implement deterministic metric calculations such as YoY growth, CAGR, and margins; retain references to every input value.
-- [ ] Add unit tests for retrieval filters, ranking, units, missing years, invalid values, and calculations.
+## 1. Get the existing project running
 
-## 6. Implement grounded chat
-- [ ] Verify Supabase bearer tokens at the FastAPI boundary and reject unauthorized requests before retrieval or model calls.
-- [ ] Add chat thread/history APIs with user ownership checks and persistence.
-- [ ] Define typed chat, answer, citation, source-passage, and calculation contracts.
-- [ ] Implement the chat orchestration flow: retrieve evidence, calculate when required, generate with Gemini, validate grounding, then persist.
-- [ ] Reject citations outside the current request's retrieved evidence; return an explicit insufficient-evidence response when needed.
-- [ ] Add streaming with documented event/error behavior and persist only completed, validated assistant responses.
-- [ ] Test auth, ownership, retrieval, calculation, citations, grounding failures, and persistence without live services; mark live integrations separately.
+- [ ] Read the root, backend, and frontend `AGENTS.md` instructions before changing code.
+- [ ] Set up the backend using the documented `uv` workflow; run the existing health endpoint and tests.
+- [ ] Set up the frontend with pnpm and confirm the starter app runs.
+- [ ] Create local environment files from the examples; keep real credentials out of git and out of frontend variables unless they are explicitly public.
+- [ ] Write down the exact commands to run the backend, frontend, and tests locally.
 
-## 7. Complete the user workflow
-- [ ] Implement the shared `fetch` API client with automatic bearer-token injection, timeouts, and typed API errors.
-- [ ] Add email sign-in, authenticated chat history, thread creation, and message streaming.
-- [ ] Render answers, report/page citations, supporting passages, calculated metrics, and reported-versus-calculated distinctions.
-- [ ] Add loading, empty, network-error, and insufficient-evidence states.
-- [ ] Manually verify frontend workflows in a browser; run `pnpm tsc --noEmit` and `pnpm lint` (no frontend test runner per repo instructions).
+**Done when:** both services run locally and the backend health endpoint responds successfully.
 
-## 8. Verify and deploy
-- [ ] Run backend unit tests and lint; ensure the fast test suite requires no network or database.
-- [ ] Verify representative brief questions across the four tickers and five years, including page-level citations and calculations.
-- [ ] Confirm unsupported claims are refused and the assistant does not produce investment recommendations.
-- [ ] Configure Railway frontend/backend services and production environment variables.
-- [ ] Apply reviewed Alembic migrations to the intended Supabase project and verify RLS behavior.
-- [ ] Document local setup, corpus ingestion, migrations, testing, and deployment.
+## 2. Learn how one report becomes text
+
+- [ ] Pick one report, for example FPT's 2024 annual report, and use the existing PDF extraction script to inspect it.
+- [ ] Check a few extracted pages against the PDF, including one page with a table.
+- [ ] Keep each page's extracted text associated with its PDF page number.
+- [ ] Note extraction problems; use OCR only for pages where normal text extraction is insufficient.
+- [ ] Make the script accept a file path instead of relying on one hard-coded report.
+
+**Done when:** one report can be extracted from the command line and its text can be matched back to the correct PDF pages.
+
+## 3. Save and retrieve passages
+
+- [ ] Create the minimum Supabase schema needed for source documents and page-aware text chunks.
+- [ ] Add the schema through an Alembic migration and confirm it can be applied locally/development.
+- [ ] Split the sample report text into small chunks without losing its document and page information.
+- [ ] Generate Gemini embeddings for those chunks and save them in Supabase `pgvector`.
+- [ ] Add a simple ingestion command that can be run again without creating duplicate copies of the same report/chunks.
+- [ ] Search by meaning with vector similarity and return a small number of matching chunks with their source metadata.
+
+**Done when:** a test question can retrieve a relevant passage from the sample report and show its correct report/page information.
+
+## 4. Answer one question with evidence
+
+- [ ] Add a simple FastAPI endpoint that accepts a question and retrieves matching passages.
+- [ ] Send the question and retrieved passages to Gemini; tell it to answer only from those passages.
+- [ ] Return the answer, source passage, report, and page as structured JSON.
+- [ ] If retrieval returns no useful evidence, return a clear "not enough information in the documents" response.
+- [ ] Only accept citations that refer to passages retrieved for this question.
+- [ ] Test one answerable question and one question that is not answered in the report.
+
+**Done when:** the API returns a grounded answer with a verifiable citation, or clearly refuses when evidence is missing.
+
+## 5. Show the basic chat in the browser
+
+- [ ] Add a simple page with a question box, send button, answer area, and source passage display.
+- [ ] Connect it to the FastAPI endpoint using the shared frontend API client.
+- [ ] Show a loading state and a clear message if the request fails.
+- [ ] Manually try one supported question and one unsupported question in the browser.
+
+**Done when:** a user can ask a question in the browser and inspect where the answer came from.
+
+## 6. Grow from one report to the full collection
+
+- [ ] Check `data/manifest.json` and confirm each expected report has a local PDF.
+- [ ] Run extraction and ingestion for the rest of the 40 reports; show which files succeeded or failed.
+- [ ] Keep ticker, year, report type, and page on every stored passage.
+- [ ] Add simple filters for ticker and year so results from different companies/periods are not mixed accidentally.
+- [ ] Try the example questions in `docs/brief.md`; fix clear extraction or retrieval mistakes before adding more features.
+
+**Done when:** questions about all four companies and available years retrieve passages from the correct reports.
+
+## 7. Add sign-in and conversation history
+
+- [ ] Enable email sign-in in Supabase and connect the frontend Supabase client.
+- [ ] Send the signed-in user's access token with requests to FastAPI.
+- [ ] Verify the token in FastAPI before accessing chat data or calling Gemini.
+- [ ] Save each user's conversation and messages in Supabase.
+- [ ] Check that a user can only read their own conversations.
+- [ ] Show the user's previous conversations and let them reopen one.
+
+**Done when:** a signed-in user can ask a question, leave the page, return, and see their own conversation without accessing another user's data.
+
+## 8. Add only the required analysis and retrieval improvements
+
+- [ ] Add full-text search alongside vector search, then combine the ranked results using the planned Reciprocal Rank Fusion approach.
+- [ ] Choose one useful financial calculation for the MVP (for example, year-over-year revenue growth) and define its inputs and formula.
+- [ ] Keep that calculation in ordinary backend code, not in the language model; show its source figures and citations.
+- [ ] If the source figures cannot be verified or are missing, explain that the calculation cannot be made.
+- [ ] Try the calculation and a few normal questions end-to-end; correct issues before considering more metrics.
+
+**Done when:** hybrid search improves relevant results, and the chosen calculation is reproducible and traceable to report pages.
+
+## 9. Finish and deploy the MVP
+
+- [ ] Run backend tests and frontend type-check/lint commands documented in the project.
+- [ ] Manually verify sign-in, asking a question, citations, insufficient-evidence behavior, and conversation history.
+- [ ] Add the minimum Railway configuration needed to run the frontend and backend.
+- [ ] Configure production credentials in Railway/Supabase settings, not in source files or the frontend bundle.
+- [ ] Deploy and repeat the basic user flow against the deployed services.
+- [ ] Update the README with the setup, ingestion, run, and deployment commands that actually work.
+
+**MVP complete when:** the deployed app supports the "What counts as the MVP" checklist above, and users can verify answers in the original reports.
+
+## Later, after the MVP works
+
+- [ ] Add more financial metrics and multi-company comparisons.
+- [ ] Add CANSLIM evidence summaries without presenting them as investment recommendations.
+- [ ] Improve extraction of complex tables and scanned reports.
+- [ ] Improve retrieval using evaluation examples and measured results.
+- [ ] Add streaming responses, richer chat UI, and other polish.
+- [ ] Add production monitoring, backups, and operational procedures as usage grows.
