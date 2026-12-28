@@ -1,116 +1,76 @@
-# MVP checklist
+# Checklist MVP
 
-This project is also a learning project. Build one small, working piece at a time. First make the simplest version work locally, then connect it to the next piece. Do not start optional improvements until the MVP works end-to-end.
+Làm từng phần, xong phần đang làm rồi mới sang phần sau. Mục tiêu là một app chạy được: đăng nhập, hỏi tiếng Việt, thấy câu trả lời kèm báo cáo và số trang, hoặc được báo khi báo cáo không đủ căn cứ, và xem lại hội thoại cũ.
 
-## What counts as the MVP
+Corpus chỉ gồm FPT, VCB, MWG, VIC, năm 2021–2025, báo cáo thường niên (BCTN) và báo cáo tài chính hợp nhất (BCTC). Không làm giá realtime, không đưa lời khuyên đầu tư.
 
-- [ ] A user can sign in, ask a question in Vietnamese about the report collection, and see an answer with the source report, page, and supporting passage.
-- [ ] The assistant says when the reports do not contain enough evidence instead of guessing.
-- [ ] The user can see their previous conversations.
-- [ ] The initial collection stays limited to FPT, VCB, MWG, and VIC, years 2021–2025, using the available BCTN and consolidated BCTC reports.
-- [ ] The app does not show real-time prices or give personalized investment advice.
-- [ ] Keep the existing stack: FastAPI, React/Vite, Supabase, Gemini, and Railway.
+Chưa làm trong MVP: tìm kiếm full-text, nhiều chỉ số tài chính, CANSLIM, streaming, agent framework, deploy.
 
-**Build rule:** finish and check the current step before moving on. If a step feels too large, split it into smaller tasks; do not add another library or service just to avoid learning a small piece.
+## 1. Database
 
-## 1. Get the existing project running
+Tạo chỗ lưu dữ liệu trước. Chưa cần PDF, embedding, hay Gemini.
 
-- [ ] Read the root, backend, and frontend `AGENTS.md` instructions before changing code.
-- [ ] Set up the backend using the documented `uv` workflow; run the existing health endpoint and tests.
-- [ ] Set up the frontend with pnpm and confirm the starter app runs.
-- [ ] Create local environment files from the examples; keep real credentials out of git and out of frontend variables unless they are explicitly public.
-- [ ] Write down the exact commands to run the backend, frontend, and tests locally.
+- [x] Tạo project Supabase và bật đăng nhập bằng email.
+- [x] Lấy URL project, anon key, service role key, và connection string trực tiếp. Để key bí mật trong `backend/.env`, không commit.
+- [ ] Thêm Alembic trong backend và khai báo bảng bằng SQLAlchemy.
+- [ ] Bảng tài liệu: mã, năm, loại báo cáo (BCTN hoặc BCTC), tên file.
+- [ ] Bảng đoạn văn: thuộc tài liệu nào, số trang, nội dung. Cột embedding để trống đến bước RAG.
+- [ ] Bảng hội thoại và tin nhắn: thuộc user nào, nội dung, thời gian. Tin nhắn của trợ lý có chỗ ghi trích dẫn (mã, năm, loại báo cáo, trang, đoạn văn).
+- [ ] Chạy migration bằng connection trực tiếp, không dùng transaction pooler.
+- [ ] Kiểm tra trên Supabase là các bảng đã có.
 
-**Done when:** both services run locally and the backend health endpoint responds successfully.
+**Xong khi:** các bảng tồn tại và migration chạy lại được từ đầu.
 
-## 2. Learn how one report becomes text
+## 2. Backend
 
-- [ ] Pick one report, for example FPT's 2024 annual report, and use the existing PDF extraction script to inspect it.
-- [ ] Check a few extracted pages against the PDF, including one page with a table.
-- [ ] Keep each page's extracted text associated with its PDF page number.
-- [ ] Note extraction problems; use OCR only for pages where normal text extraction is insufficient.
-- [ ] Make the script accept a file path instead of relying on one hard-coded report.
+Nối FastAPI với database. API lúc này chỉ lưu và đọc dữ liệu, chưa trả lời bằng AI.
 
-**Done when:** one report can be extracted from the command line and its text can be matched back to the correct PDF pages.
+- [ ] Chạy backend (`uv sync`, `uv run uvicorn app.main:app --reload`) và kiểm tra `GET /health`.
+- [ ] Đọc cấu hình từ `backend/app/config.py`. Thêm biến Supabase và database vào đó.
+- [ ] Viết hàm lưu tài liệu, hội thoại, và tin nhắn.
+- [ ] `POST /chats` tạo hội thoại. `GET /chats` và `GET /chats/{id}` chỉ trả hội thoại của user đang đăng nhập.
+- [ ] `POST /chats/{id}/messages` lưu câu hỏi của user và một tin trả lời tạm (ví dụ xác nhận đã nhận câu hỏi).
+- [ ] Kiểm tra JWT của Supabase trước các route trên. `GET /health` vẫn để public.
+- [ ] Thử các route bằng `/docs` hoặc một file test: tạo hội thoại, gửi một câu, đọc lại đúng câu đó.
 
-## 3. Save and retrieve passages
+**Xong khi:** backend lưu được một câu hỏi và đọc lại được, đúng user.
 
-- [ ] Create the minimum Supabase schema needed for source documents and page-aware text chunks.
-- [ ] Add the schema through an Alembic migration and confirm it can be applied locally/development.
-- [ ] Split the sample report text into small chunks without losing its document and page information.
-- [ ] Generate Gemini embeddings for those chunks and save them in Supabase `pgvector`.
-- [ ] Add a simple ingestion command that can be run again without creating duplicate copies of the same report/chunks.
-- [ ] Search by meaning with vector similarity and return a small number of matching chunks with their source metadata.
+## 3. Frontend
 
-**Done when:** a test question can retrieve a relevant passage from the sample report and show its correct report/page information.
+Giao diện để dùng API ở bước 2. Câu trả lời vẫn là tin tạm, chưa có RAG.
 
-## 4. Answer one question with evidence
+- [ ] Tạo app Vite + React + TypeScript bằng pnpm, theo `docs/guides/frontend-setup.md`.
+- [ ] Đọc `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` trong một file `src/lib/env.ts`.
+- [ ] Trang đăng nhập bằng email.
+- [ ] Trang chat: ô nhập câu hỏi, nút gửi, danh sách tin nhắn, danh sách hội thoại cũ.
+- [ ] Gọi backend qua một API client dùng chung, gắn access token vào header.
+- [ ] Có trạng thái đang gửi và một dòng báo lỗi khi request thất bại.
+- [ ] Tự thử: đăng nhập, gửi một câu, tải lại trang, vẫn thấy câu đó. Đăng nhập user khác thì không thấy hội thoại kia.
 
-- [ ] Add a simple FastAPI endpoint that accepts a question and retrieves matching passages.
-- [ ] Send the question and retrieved passages to Gemini; tell it to answer only from those passages.
-- [ ] Return the answer, source passage, report, and page as structured JSON.
-- [ ] If retrieval returns no useful evidence, return a clear "not enough information in the documents" response.
-- [ ] Only accept citations that refer to passages retrieved for this question.
-- [ ] Test one answerable question and one question that is not answered in the report.
+**Xong khi:** hai việc trên làm được trên trình duyệt.
 
-**Done when:** the API returns a grounded answer with a verifiable citation, or clearly refuses when evidence is missing.
+## 4. RAG
 
-## 5. Show the basic chat in the browser
+Phần này làm cho câu trả lời bám báo cáo. Làm một báo cáo chạy đúng đã, rồi mới nạp cả bộ.
 
-- [ ] Add a simple page with a question box, send button, answer area, and source passage display.
-- [ ] Connect it to the FastAPI endpoint using the shared frontend API client.
-- [ ] Show a loading state and a clear message if the request fails.
-- [ ] Manually try one supported question and one unsupported question in the browser.
+- [ ] Sửa script tách PDF để nhận đường dẫn file. Tách một BCTN (ví dụ FPT 2024). Giữ số trang. So vài trang với file PDF, kể cả một trang có bảng.
+- [ ] Chia text thành đoạn ngắn, không cắt ngang hai trang. Mỗi đoạn giữ mã, năm, loại báo cáo, số trang.
+- [ ] Gọi Gemini để tạo embedding, ghi vào cột đã để trống ở bước 1. Chạy lại ingestion thì không tạo bản sao.
+- [ ] Tìm vài đoạn gần nghĩa với câu hỏi nhất.
+- [ ] Đổi tin trả lời tạm thành câu trả lời thật: chỉ dùng các đoạn vừa tìm được, trả lời tiếng Việt, kèm trích dẫn. Không có đoạn phù hợp thì nói không đủ thông tin, không gọi model bịa.
+- [ ] Bỏ trích dẫn nào không thuộc các đoạn vừa tìm.
+- [ ] Trên UI, hiện câu trả lời và đoạn nguồn (báo cáo, trang).
+- [ ] Thử một câu có trong báo cáo và một câu không có (ví dụ giá cổ phiếu hôm nay).
+- [ ] Khi một báo cáo đã đúng, nạp các báo cáo còn lại. Cho phép lọc theo mã và năm.
+- [ ] Thử vài câu trong `docs/brief.md`. Sửa lỗi tách text hoặc tìm kiếm thấy rõ trước khi thêm tính năng mới.
 
-**Done when:** a user can ask a question in the browser and inspect where the answer came from.
+**Xong khi:** user đăng nhập, hỏi về bốn công ty, thấy câu trả lời có trang để đối chiếu, hoặc thấy từ chối khi báo cáo không có căn cứ, và mở lại được hội thoại cũ.
 
-## 6. Grow from one report to the full collection
+## Sau MVP
 
-- [ ] Check `data/manifest.json` and confirm each expected report has a local PDF.
-- [ ] Run extraction and ingestion for the rest of the 40 reports; show which files succeeded or failed.
-- [ ] Keep ticker, year, report type, and page on every stored passage.
-- [ ] Add simple filters for ticker and year so results from different companies/periods are not mixed accidentally.
-- [ ] Try the example questions in `docs/brief.md`; fix clear extraction or retrieval mistakes before adding more features.
-
-**Done when:** questions about all four companies and available years retrieve passages from the correct reports.
-
-## 7. Add sign-in and conversation history
-
-- [ ] Enable email sign-in in Supabase and connect the frontend Supabase client.
-- [ ] Send the signed-in user's access token with requests to FastAPI.
-- [ ] Verify the token in FastAPI before accessing chat data or calling Gemini.
-- [ ] Save each user's conversation and messages in Supabase.
-- [ ] Check that a user can only read their own conversations.
-- [ ] Show the user's previous conversations and let them reopen one.
-
-**Done when:** a signed-in user can ask a question, leave the page, return, and see their own conversation without accessing another user's data.
-
-## 8. Add only the required analysis and retrieval improvements
-
-- [ ] Add full-text search alongside vector search, then combine the ranked results using the planned Reciprocal Rank Fusion approach.
-- [ ] Choose one useful financial calculation for the MVP (for example, year-over-year revenue growth) and define its inputs and formula.
-- [ ] Keep that calculation in ordinary backend code, not in the language model; show its source figures and citations.
-- [ ] If the source figures cannot be verified or are missing, explain that the calculation cannot be made.
-- [ ] Try the calculation and a few normal questions end-to-end; correct issues before considering more metrics.
-
-**Done when:** hybrid search improves relevant results, and the chosen calculation is reproducible and traceable to report pages.
-
-## 9. Finish and deploy the MVP
-
-- [ ] Run backend tests and frontend type-check/lint commands documented in the project.
-- [ ] Manually verify sign-in, asking a question, citations, insufficient-evidence behavior, and conversation history.
-- [ ] Add the minimum Railway configuration needed to run the frontend and backend.
-- [ ] Configure production credentials in Railway/Supabase settings, not in source files or the frontend bundle.
-- [ ] Deploy and repeat the basic user flow against the deployed services.
-- [ ] Update the README with the setup, ingestion, run, and deployment commands that actually work.
-
-**MVP complete when:** the deployed app supports the "What counts as the MVP" checklist above, and users can verify answers in the original reports.
-
-## Later, after the MVP works
-
-- [ ] Add more financial metrics and multi-company comparisons.
-- [ ] Add CANSLIM evidence summaries without presenting them as investment recommendations.
-- [ ] Improve extraction of complex tables and scanned reports.
-- [ ] Improve retrieval using evaluation examples and measured results.
-- [ ] Add streaming responses, richer chat UI, and other polish.
-- [ ] Add production monitoring, backups, and operational procedures as usage grows.
+- [ ] Thêm full-text search và trộn kết quả với vector search.
+- [ ] Tính một chỉ số (ví dụ tăng trưởng doanh thu) bằng code Python, kèm số liệu gốc và trang. Model chỉ giải thích.
+- [ ] Thêm chỉ số khác và tóm tắt bằng chứng CANSLIM, không biến thành khuyến nghị mua bán.
+- [ ] Cải thiện bảng biểu và trang scan.
+- [ ] Streaming, giao diện chat đầy đủ hơn.
+- [ ] Deploy lên Railway và cập nhật README theo lệnh đã chạy thật.
