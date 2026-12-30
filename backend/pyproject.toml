@@ -1,10 +1,9 @@
 [project]
-name = "backend2"
+name = "backend"
 version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
-    "fastapi[standard]>=0.169.1",
-    "pydantic-settings>=2.16.4",
+    "fastapi[standard]>=0.170.1",
 ]
 
 [tool.fastapi]
